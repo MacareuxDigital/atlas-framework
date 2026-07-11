@@ -1,7 +1,9 @@
 # Macareux Atlas Framework
 ## CMS Adapter Architecture for Permission-Aware AI Assistants
 
-Version 1.0 (Final)
+Version 1.0
+
+See also: [README](../README.md) (project overview) · [Building adapters](building-adapters.md)
 
 ---
 
@@ -26,7 +28,7 @@ Rather than building isolated AI chatbots, the goal is to build a reusable found
 
 # Vision Statement
 
-The objective is not to build a chatbot for Concrete CMS.
+The objective is not to build a chatbot for a single CMS.
 
 The objective is to build:
 
@@ -36,7 +38,7 @@ The objective is to build:
 
 where CMS platforms remain the source of truth for identity, authorization, and content ownership, while a reusable Assistant Core provides AI-powered retrieval orchestration, candidate reranking, and answer generation across any CMS platform.
 
-Concrete CMS serves as the first adapter implementation of the framework.
+Platform-specific adapters implement this contract; Assistant Core stays the same.
 
 ---
 
@@ -46,16 +48,13 @@ This specification defines the contract and architecture for integrating AI assi
 
 The architecture is designed to be CMS-agnostic.
 
-Initial implementation target:
-
-- Concrete CMS
-
-Future implementations may include:
+Example adapter targets include:
 
 - WordPress
 - Drupal
 - Headless CMS platforms
 - Custom enterprise CMS solutions
+- Other permission-aware knowledge systems (e.g. Salesforce, Kintone)
 
 ---
 
@@ -421,7 +420,7 @@ Requirements:
 
 - Minimum items: 1
 - Maximum items: 10
-- Each ID must use the format `page-{collectionID}` (same as overview `id` values)
+- Each ID must match an `id` previously returned in overview (opaque adapter-defined string, e.g. `page-42`)
 
 #### limit
 
@@ -489,7 +488,7 @@ Used when `mode` is `overview`. **`content` must be omitted.**
 
 ```json
 {
-  "id": "page-{collectionID}",
+  "id": "string",
   "title": "string",
   "url": "string",
   "snippet": "string",
@@ -498,13 +497,15 @@ Used when `mode` is `overview`. **`content` must be omitted.**
 }
 ```
 
+`id` is an opaque, adapter-defined identifier stable across overview and detail (for example `page-42` or `doc-108`).
+
 ## CandidateDetail Schema
 
 Used when `mode` is `detail`. Same as overview plus `content`.
 
 ```json
 {
-  "id": "page-{collectionID}",
+  "id": "string",
   "title": "string",
   "url": "string",
   "snippet": "string",
@@ -676,26 +677,24 @@ HTTP 503
 
 # 11. Content Visibility Rules
 
-Visibility is derived from Concrete CMS page permissions and one optional dashboard setting.
+Visibility is derived from the host CMS’s native permissions. Adapters may expose optional configuration for guest discovery of restricted teasers.
 
 ## Guest sessions (not logged in)
 
-- **Public pages** (guest can view): included with `accessLevel: public`, `answerPolicy: full`.
-- **Restricted pages** (guest cannot view): included only when **Guest Restricted Search Group** is configured on the dashboard. Returned with `accessLevel: restricted`, `answerPolicy: summary_only`, and **page description only** in `content`.
-- When the group setting is empty: **public content only**.
+- **Public content** (guest can view): included with `accessLevel: public`, `answerPolicy: full`.
+- **Restricted content** (guest cannot view): included only when the adapter is configured to allow guest discovery of restricted teasers. Returned with `accessLevel: restricted`, `answerPolicy: summary_only`, and **summary/description only** in `content` (never the full body).
+- When that option is disabled: **public content only**.
 
 ## Registered sessions (logged in)
 
-- Return all pages the current user can view.
-- `accessLevel: public` when guests can also view the page.
-- `accessLevel: tenant` when guests cannot view the page (member-only content).
-- Always `answerPolicy: full` for pages the user can view.
+- Return all content the current user can view.
+- `accessLevel: public` when guests can also view the resource.
+- `accessLevel: tenant` when guests cannot view the resource (member-only or customer-specific content).
+- Always `answerPolicy: full` for resources the user can view.
 
 ## Configuration
 
-Dashboard → System → Atlas → Config → **Guest Restricted Search Group**
-
-Select a Concrete CMS user group whose viewable pages may appear as restricted teasers for guest assistant sessions. Leave unset to disable restricted discovery for guests.
+Adapters should document how operators enable or disable guest restricted discovery (for example, by selecting a CMS group or role whose viewable content may appear as teasers). Leave unset/disabled to serve public content only to guests.
 
 ---
 
@@ -863,7 +862,7 @@ Both teams may develop independently.
 
 Implement:
 
-- Concrete CMS Adapter
+- CMS Adapter for the target platform
 - Authentication integration
 - Authorized search
 

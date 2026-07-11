@@ -2,7 +2,9 @@
 
 This guide is for developers building **Assistant Core** — the AI orchestration layer that talks to a CMS Adapter (such as `md_atlas_adaptor` on Concrete CMS).
 
-For the full architectural specification, see [framework.md](framework.md). For HTTP schemas, see [openapi.yaml](openapi.yaml). For browser/widget integration, see [integration-frontend.md](integration-frontend.md).
+For the full architectural specification, see [framework.md](framework.md). For HTTP schemas, see [../openapi/atlas-api.yaml](../openapi/atlas-api.yaml).
+
+Browser ↔ Assistant Core messaging is **out of scope** for this repository (bring your own chat UI / Core). This repo only defines **Browser → Adapter** (`session/start`) and **Core → Adapter** (`search-candidates`, `feedback`).
 
 ---
 
@@ -69,7 +71,7 @@ Those decisions are yours. Document them in a shared Core ↔ Widget integration
 └──────────────────────────────────────────────────────────────┘
 ```
 
-The adapter team provides [integration-frontend.md](integration-frontend.md) and this document. **Core and widget developers must fill in the middle.**
+This document covers Core → Adapter. **Core and widget developers must agree on the Browser ↔ Core API themselves** (it is not published in this repository).
 
 ### Topics to decide together
 
@@ -137,9 +139,7 @@ The browser **must not** receive the HMAC secret. Only Core signs adapter reques
 
 ### Suggested deliverable
 
-Produce a short **Widget ↔ Core API** document (OpenAPI or markdown) covering items 1–4 at minimum. Keep adapter contracts ([openapi.yaml](openapi.yaml)) as a separate dependency both teams import.
-
-Widget developers: start from [integration-frontend.md](integration-frontend.md).
+Produce a short **Widget ↔ Core API** document (OpenAPI or markdown) covering items 1–4 at minimum. Keep adapter contracts ([../openapi/atlas-api.yaml](../openapi/atlas-api.yaml)) as a separate dependency both teams import.
 
 ---
 
@@ -425,7 +425,7 @@ POST {adapter_base}/assistant/feedback
 Use the in-package mock adapter while building Core:
 
 ```
-packages/md_atlas_adaptor/tests/Mock/MockAssistantAdapter.php
+adapter/concretecms/md_atlas_adaptor/tests/Mock/MockAssistantAdapter.php
 ```
 
 The mock implements the same request/validation rules and response shapes as the real adapter. Useful constants:
@@ -435,11 +435,12 @@ The mock implements the same request/validation rules and response shapes as the
 | `MockAssistantAdapter::TOKEN_VALID` | Simulates a valid session |
 | `MockAssistantAdapter::TOKEN_EXPIRED` | Triggers `SESSION_EXPIRED` |
 
-Contract tests in `packages/md_atlas_adaptor/tests/Contract/` document expected behavior. Run them when validating your HTTP client:
+Contract tests in `adapter/concretecms/md_atlas_adaptor/tests/Contract/` document expected behavior. Run them when validating your HTTP client:
 
 ```bash
-cd packages/md_atlas_adaptor
-php82 vendor/bin/pest
+cd adapter/concretecms/md_atlas_adaptor
+composer install
+composer test
 ```
 
 ---
@@ -467,7 +468,7 @@ From [framework.md §14](framework.md):
 7. Return answer to widget ([agree transport/schema](#2-returning-the-llm-answer-core--browser)).
 8. Handle `SESSION_EXPIRED` by signaling the UI to refresh the token.
 9. Optionally submit feedback via `POST feedback` (or expose an endpoint for the widget to trigger this).
-10. Validate against [openapi.yaml](openapi.yaml) and the mock adapter.
+10. Validate against [../openapi/atlas-api.yaml](../openapi/atlas-api.yaml) and the mock adapter.
 
 **With the widget team:** complete the [cross-team topics](#out-of-adapter-scope--agree-with-the-widget-team) checklist before production.
 
@@ -478,6 +479,6 @@ From [framework.md §14](framework.md):
 | Document | Audience |
 |----------|----------|
 | [framework.md](framework.md) | Full architecture spec |
-| [api.md](api.md) | Adapter endpoint summary |
-| [openapi.yaml](openapi.yaml) | Machine-readable API schema |
-| [integration-frontend.md](integration-frontend.md) | Browser widget team |
+| [../openapi/atlas-api.yaml](../openapi/atlas-api.yaml) | Machine-readable API schema |
+| [building-adapters.md](building-adapters.md) | CMS / service adapter authors |
+| [../adapter/concretecms/md_atlas_adaptor/README.md](../adapter/concretecms/md_atlas_adaptor/README.md) | Concrete CMS adapter operators |
