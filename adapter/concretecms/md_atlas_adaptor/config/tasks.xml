@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<concrete5-cif version="1.0">
+    <tasks>
+        <task handle="purge_expired_atlas_sessions" package="md_atlas_adaptor"/>
+    </tasks>
+    <tasksets>
+        <taskset handle="atlas_assistant" name="Macareux Atlas Assistant">
+            <task handle="purge_expired_atlas_sessions"/>
+        </taskset>
+    </tasksets>
+</concrete5-cif>

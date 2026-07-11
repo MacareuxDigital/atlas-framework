@@ -1,0 +1,24 @@
+{
+    "autoload": {
+        "psr-4": {
+            "Macareux\\AtlasAdaptor\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Macareux\\AtlasAdaptor\\Tests\\": "tests/"
+        }
+    },
+    "require-dev": {
+        "pestphp/pest": "^2.34",
+        "symfony/http-foundation": "^6.4|^7.0"
+    },
+    "config": {
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    },
+    "scripts": {
+        "test": "vendor/bin/pest"
+    }
+}

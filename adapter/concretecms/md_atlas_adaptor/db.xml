@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schema
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xmlns="http://www.concrete5.org/doctrine-xml/0.5"
+        xsi:schemaLocation="http://www.concrete5.org/doctrine-xml/0.5 http://concrete5.github.io/doctrine-xml/doctrine-xml-0.5.xsd">
+
+    <table name="MacareuxAtlasAssistantSessions">
+        <field name="sessionID" type="integer" size="10">
+            <unsigned/>
+            <autoincrement/>
+            <key/>
+        </field>
+        <field name="uID" type="integer" size="10">
+            <unsigned/>
+            <default value="0"/>
+            <notnull/>
+        </field>
+        <field name="customerID" type="string" size="255">
+            <default value=""/>
+        </field>
+        <field name="ipAddress" type="string" size="45">
+            <notnull/>
+        </field>
+        <field name="dateCreated" type="datetime">
+            <notnull/>
+        </field>
+        <field name="dateExpires" type="datetime">
+            <notnull/>
+        </field>
+        <field name="isActive" type="boolean">
+            <default value="1"/>
+            <notnull/>
+        </field>
+    </table>
+
+    <table name="MacareuxAtlasFeedback">
+        <field name="feedbackID" type="integer" size="10">
+            <unsigned/>
+            <autoincrement/>
+            <key/>
+        </field>
+        <field name="sessionID" type="integer" size="10">
+            <unsigned/>
+            <notnull/>
+        </field>
+        <field name="conversationId" type="string" size="255">
+            <notnull/>
+        </field>
+        <field name="rating" type="integer" size="1">
+            <notnull/>
+        </field>
+        <field name="comment" type="text"/>
+        <field name="dateCreated" type="datetime">
+            <notnull/>
+        </field>
+    </table>
+</schema>

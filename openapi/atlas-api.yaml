@@ -1,0 +1,237 @@
+openapi: 3.0.3
+info:
+  title: Macareux Atlas CMS Adapter
+  version: 0.1.0
+  description: Permission-aware CMS adapter API for Macareux Atlas assistants.
+servers:
+  - url: /ccm/md_atlas_adaptor
+paths:
+  /assistant/session/start:
+    post:
+      summary: Start an assistant session
+      tags: [session]
+      parameters:
+        - in: header
+          name: X-Atlas-Widget
+          required: true
+          schema:
+            type: string
+            enum: ['1']
+        - in: header
+          name: Origin
+          required: false
+          schema:
+            type: string
+          description: Must match dashboard allowlist; Referer used as fallback
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              description: Empty object for logged-in users; CAPTCHA fields for anonymous when enabled
+      responses:
+        '200':
+          description: Session started
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+              description: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  assistantSessionToken:
+                    type: string
+        '400':
+          description: Invalid request, CAPTCHA failure
+        '403':
+          description: Forbidden origin
+        '429':
+          description: Rate limited
+        '500':
+          description: Session start failed
+  /assistant/search-candidates:
+    post:
+      summary: Retrieve authorized documentation candidates
+      tags: [search]
+      parameters:
+        - in: header
+          name: X-Atlas-Timestamp
+          required: true
+          schema:
+            type: string
+        - in: header
+          name: X-Atlas-Signature
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchRequest'
+      responses:
+        '200':
+          description: Authorized candidates
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResponse'
+        '400':
+          description: Invalid search terms or candidate IDs
+        '401':
+          description: Invalid or expired session / unauthorized service
+        '503':
+          description: Search unavailable
+  /assistant/feedback:
+    post:
+      summary: Submit assistant feedback
+      tags: [feedback]
+      parameters:
+        - in: header
+          name: X-Atlas-Timestamp
+          required: true
+          schema:
+            type: string
+        - in: header
+          name: X-Atlas-Signature
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeedbackRequest'
+      responses:
+        '200':
+          description: Feedback accepted
+        '400':
+          description: Invalid feedback
+        '401':
+          description: Invalid session / unauthorized service
+components:
+  schemas:
+    SearchRequest:
+      type: object
+      required: [assistantSessionToken]
+      properties:
+        assistantSessionToken:
+          type: string
+        mode:
+          type: string
+          enum: [overview, detail]
+          default: overview
+        searchTerms:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            type: string
+            maxLength: 100
+          description: Required when mode is overview
+        match:
+          type: string
+          enum: [or, and, exact]
+          default: or
+          description: Keyword composite when searchTerms are used; exact treats each searchTerms item as one phrase
+        candidateIds:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            type: string
+            pattern: '^page-\d+$'
+          description: Required when mode is detail
+        locale:
+          type: string
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 50
+          description: Overview keyword result cap
+    SearchResponse:
+      type: object
+      properties:
+        candidates:
+          type: array
+          items:
+            oneOf:
+              - $ref: '#/components/schemas/CandidateOverview'
+              - $ref: '#/components/schemas/CandidateDetail'
+        meta:
+          $ref: '#/components/schemas/SearchMeta'
+    CandidateOverview:
+      type: object
+      properties:
+        id:
+          type: string
+          pattern: '^page-\d+$'
+        title:
+          type: string
+        url:
+          type: string
+        snippet:
+          type: string
+        accessLevel:
+          type: string
+          enum: [public, restricted, tenant]
+        answerPolicy:
+          type: string
+          enum: [full, summary_only]
+    CandidateDetail:
+      allOf:
+        - $ref: '#/components/schemas/CandidateOverview'
+        - type: object
+          required: [content]
+          properties:
+            content:
+              type: string
+    SearchMeta:
+      type: object
+      properties:
+        mode:
+          type: string
+          enum: [overview, detail]
+        match:
+          type: string
+          enum: [or, and, exact]
+        returned:
+          type: integer
+        totalMatched:
+          type: integer
+          description: Overview mode only
+        truncated:
+          type: boolean
+          description: Overview mode only
+    FeedbackRequest:
+      type: object
+      required: [assistantSessionToken, conversationId, rating]
+      properties:
+        assistantSessionToken:
+          type: string
+        conversationId:
+          type: string
+        rating:
+          type: integer
+          enum: [1, -1]
+        comment:
+          type: string
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            details:
+              nullable: true

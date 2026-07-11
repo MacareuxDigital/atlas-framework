@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<concrete5-cif version="1.0">
+    <singlepages>
+        <page name="Atlas Assistant"
+              path="/dashboard/system/atlas"
+              filename="/dashboard/system/atlas/view.php"
+              pagetype=""
+              description=""
+              package="md_atlas_adaptor"/>
+        <page name="Atlas Assistant Settings"
+              path="/dashboard/system/atlas/config"
+              filename="/dashboard/system/atlas/config.php"
+              pagetype=""
+              description=""
+              package="md_atlas_adaptor"/>
+    </singlepages>
+</concrete5-cif>
