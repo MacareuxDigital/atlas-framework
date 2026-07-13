@@ -182,11 +182,12 @@ class CandidateSearchService
                 'returned' => 0,
             ];
 
-            $this->debugLogger->log('detail search started', [
-                'sessionId' => $session->getSessionId(),
-                'userId' => $session->getUserId(),
-                'candidateIds' => $candidateIds,
-            ]);
+            $this->debugLogger->log(sprintf(
+                'detail search started: sessionId=%s userId=%s candidateIds=%s',
+                $session->getSessionId(),
+                (string) $session->getUserId(),
+                json_encode($candidateIds)
+            ));
 
             foreach ($candidateIds as $candidateId) {
                 $this->assertWithinTimeout($start, 'detail_fetch');
@@ -223,10 +224,13 @@ class CandidateSearchService
             }
 
             $debug = $this->buildDetailDebugSummary($session, $stats);
-            $this->debugLogger->log('detail search complete', array_merge($stats, [
-                'elapsedMs' => $this->elapsedMs($start),
-                'hint' => is_array($debug) ? ($debug['hint'] ?? null) : null,
-            ]));
+            $this->debugLogger->log(sprintf(
+                'detail search complete: %s',
+                json_encode(array_merge($stats, [
+                    'elapsedMs' => $this->elapsedMs($start),
+                    'hint' => is_array($debug) ? ($debug['hint'] ?? null) : null,
+                ]))
+            ));
 
             $meta = [
                 'mode' => RequestValidator::MODE_DETAIL,
@@ -365,10 +369,11 @@ class CandidateSearchService
                 ->execute()
                 ->fetchOne();
         } catch (\Throwable $e) {
-            $this->debugLogger->log('failed to count query rows', [
-                'error' => get_class($e),
-                'message' => $e->getMessage(),
-            ]);
+            $this->debugLogger->log(sprintf(
+                'failed to count query rows: error=%s message=%s',
+                get_class($e),
+                $e->getMessage()
+            ));
 
             return -1;
         }
@@ -387,18 +392,19 @@ class CandidateSearchService
         int $limit,
         string $match
     ): void {
-        $this->debugLogger->log('overview search started', [
-            'sessionId' => $session->getSessionId(),
-            'userId' => $session->getUserId(),
-            'requestSearchTerms' => $requestSearchTerms,
-            'normalizedSearchTerms' => $normalizedSearchTerms,
-            'queryKeywords' => $queryKeywords,
-            'match' => $match,
-            'limit' => $limit,
-            'pageTypes' => $this->config->getSearchPageTypes(),
-            'rootPageId' => $this->config->getSearchRootPageId(),
-            'guestRestrictedSearchGroup' => $this->config->getGuestRestrictedSearchGroupHandle(),
-        ]);
+        $this->debugLogger->log(sprintf(
+            'overview search started: sessionId=%s userId=%s requestSearchTerms=%s normalizedSearchTerms=%s queryKeywords=%s match=%s limit=%d pageTypes=%s rootPageId=%s guestRestrictedSearchGroup=%s',
+            $session->getSessionId(),
+            (string) $session->getUserId(),
+            json_encode($requestSearchTerms),
+            json_encode($normalizedSearchTerms),
+            json_encode($queryKeywords),
+            $match,
+            $limit,
+            json_encode($this->config->getSearchPageTypes()),
+            (string) $this->config->getSearchRootPageId(),
+            (string) $this->config->getGuestRestrictedSearchGroupHandle()
+        ));
     }
 
     /**
@@ -406,9 +412,12 @@ class CandidateSearchService
      */
     protected function logOverviewComplete(array $debug, int $elapsedMs): void
     {
-        $this->debugLogger->log('overview search complete', array_merge($debug, [
-            'elapsedMs' => $elapsedMs,
-        ]));
+        $this->debugLogger->log(sprintf(
+            'overview search complete: %s',
+            json_encode(array_merge($debug, [
+                'elapsedMs' => $elapsedMs,
+            ]))
+        ));
     }
 
     /**
@@ -683,10 +692,11 @@ class CandidateSearchService
 
             return $matches;
         } catch (\Throwable $e) {
-            $this->debugLogger->log('failed to sample query matches', [
-                'error' => get_class($e),
-                'message' => $e->getMessage(),
-            ]);
+            $this->debugLogger->log(sprintf(
+                'failed to sample query matches: error=%s message=%s',
+                get_class($e),
+                $e->getMessage()
+            ));
 
             return [];
         }
