@@ -671,7 +671,7 @@ class CandidateSearchService
             $query = $list->deliverQueryObject();
             $rows = $query
                 ->resetQueryParts(['groupBy', 'orderBy'])
-                ->select('distinct p.cID', 'psi.cName', 'p.cPath')
+                ->select('distinct p.cID', 'psi.cName', 'psi.cPath')
                 ->setMaxResults($sampleLimit)
                 ->execute()
                 ->fetchAllAssociative();
