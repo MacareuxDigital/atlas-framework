@@ -39,6 +39,11 @@
             <div class="form-text"><?= t('Leave blank to search all page types.') ?></div>
         </div>
         <div class="form-group">
+            <label class="form-label" for="search_express_entities"><?= t('Search Express Entities (comma-separated handles)') ?></label>
+            <input class="form-control" type="text" name="search_express_entities" id="search_express_entities" value="<?= h($search_express_entities) ?>">
+            <div class="form-text"><?= t('Express entity handles to include in assistant search (e.g. glossary, faq). Leave blank to search pages only.') ?></div>
+        </div>
+        <div class="form-group">
             <label class="form-label" for="search_root_page_id"><?= t('Search Root Page ID (optional)') ?></label>
             <input class="form-control" type="number" name="search_root_page_id" id="search_root_page_id" value="<?= (int) $search_root_page_id ?>" min="0">
         </div>
