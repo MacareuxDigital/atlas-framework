@@ -2,6 +2,8 @@
 
 namespace Macareux\AtlasAdaptor\API;
 
+use Macareux\AtlasAdaptor\Candidate\CandidateId;
+
 class RequestValidator
 {
     public const MODE_OVERVIEW = 'overview';
@@ -169,7 +171,7 @@ class RequestValidator
 
     public static function isValidCandidateId(string $candidateId): bool
     {
-        return (bool) preg_match('/^page-\d+$/', $candidateId);
+        return CandidateId::isValid($candidateId);
     }
 
     protected function normalizeMode($mode): string
