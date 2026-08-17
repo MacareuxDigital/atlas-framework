@@ -31,6 +31,7 @@ Requires: Concrete CMS **9.0.0+**
 | HMAC Shared Secret | Shared with Assistant Core for service auth |
 | Session TTL | Lifetime of `assistantSessionToken` |
 | Search Page Types / Root | Limit keyword search scope |
+| Search Express Entities | Express entity handles to include (e.g. `glossary`, `faq`) |
 | Guest Restricted Search Group | Optional discovery of restricted pages for guests (`summary_only`) |
 | Allowed Origins | Origins permitted to call `session/start` |
 | CAPTCHA for anonymous | Require CAPTCHA on guest session start |
