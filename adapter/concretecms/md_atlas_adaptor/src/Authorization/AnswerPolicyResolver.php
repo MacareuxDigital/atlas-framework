@@ -2,6 +2,7 @@
 
 namespace Macareux\AtlasAdaptor\Authorization;
 
+use Concrete\Core\Entity\Express\Entry;
 use Concrete\Core\Page\Page;
 use Macareux\AtlasAdaptor\Session\AssistantSessionRecord;
 
@@ -22,6 +23,19 @@ class AnswerPolicyResolver
         }
 
         if ($this->permissionChecker->canGuestViewPage($page)) {
+            return 'full';
+        }
+
+        return 'summary_only';
+    }
+
+    public function resolveExpress(Entry $entry, AssistantSessionRecord $session, string $accessLevel): string
+    {
+        if ($session->getUserId() > 0) {
+            return 'full';
+        }
+
+        if ($this->permissionChecker->canGuestViewExpressEntry($entry)) {
             return 'full';
         }
 
