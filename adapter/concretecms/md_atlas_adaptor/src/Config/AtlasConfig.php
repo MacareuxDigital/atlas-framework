@@ -77,6 +77,40 @@ class AtlasConfig implements HmacSecretProvider
     /**
      * @return string[]
      */
+    public function getSearchExpressEntities(): array
+    {
+        $handles = $this->getConfig()->get('atlas.search_express_entities');
+
+        if ($handles === null) {
+            return [];
+        }
+
+        if (is_string($handles)) {
+            $handles = array_filter(array_map('trim', explode(',', $handles)));
+        }
+
+        if (!is_array($handles)) {
+            return [];
+        }
+
+        $normalized = [];
+        foreach ($handles as $handle) {
+            if (!is_string($handle)) {
+                continue;
+            }
+
+            $handle = trim($handle);
+            if ($handle !== '' && preg_match('/^[a-z][a-z0-9_]*$/', $handle)) {
+                $normalized[] = $handle;
+            }
+        }
+
+        return array_values(array_unique($normalized));
+    }
+
+    /**
+     * @return string[]
+     */
     public function getAllowedOrigins(): array
     {
         $origins = $this->getConfig()->get('atlas.allowed_origins');
