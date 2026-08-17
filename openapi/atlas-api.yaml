@@ -147,7 +147,7 @@ components:
           maxItems: 10
           items:
             type: string
-            pattern: '^page-\d+$'
+            pattern: '^(page-\d+|express-[a-z][a-z0-9_]*-\d+)$'
           description: Required when mode is detail
         locale:
           type: string
@@ -172,7 +172,7 @@ components:
       properties:
         id:
           type: string
-          pattern: '^page-\d+$'
+          pattern: '^(page-\d+|express-[a-z][a-z0-9_]*-\d+)$'
         title:
           type: string
         url:
