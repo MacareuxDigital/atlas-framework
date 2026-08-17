@@ -2,6 +2,7 @@
 
 namespace Macareux\AtlasAdaptor\Candidate;
 
+use Concrete\Core\Entity\Express\Entry;
 use Concrete\Core\Page\Page;
 use Macareux\AtlasAdaptor\Authorization\AccessLevelResolver;
 use Macareux\AtlasAdaptor\Authorization\AnswerPolicyResolver;
@@ -19,6 +20,9 @@ class CandidateBuilder
     /** @var SnippetExtractor */
     protected $snippetExtractor;
 
+    /** @var ExpressEntryContentExtractor */
+    protected $expressContentExtractor;
+
     /** @var AtlasConfig */
     protected $config;
 
@@ -26,26 +30,24 @@ class CandidateBuilder
         AccessLevelResolver $accessLevelResolver,
         AnswerPolicyResolver $answerPolicyResolver,
         SnippetExtractor $snippetExtractor,
+        ExpressEntryContentExtractor $expressContentExtractor,
         AtlasConfig $config
     ) {
         $this->accessLevelResolver = $accessLevelResolver;
         $this->answerPolicyResolver = $answerPolicyResolver;
         $this->snippetExtractor = $snippetExtractor;
+        $this->expressContentExtractor = $expressContentExtractor;
         $this->config = $config;
     }
 
     public static function parseCandidatePageId(string $candidateId): ?int
     {
-        if (!preg_match('/^page-(\d+)$/', $candidateId, $matches)) {
-            return null;
-        }
-
-        return (int) $matches[1];
+        return CandidateId::parsePageId($candidateId);
     }
 
     public static function formatCandidateId(int $pageId): string
     {
-        return 'page-' . $pageId;
+        return CandidateId::formatPageId($pageId);
     }
 
     /**
@@ -58,9 +60,31 @@ class CandidateBuilder
         $indexContent = (string) $page->getPageIndexContent();
 
         return [
-            'id' => self::formatCandidateId((int) $page->getCollectionID()),
+            'id' => CandidateId::formatPageId((int) $page->getCollectionID()),
             'title' => (string) $page->getCollectionName(),
             'url' => (string) $page->getCollectionLink(),
+            'snippet' => $this->snippetExtractor->extract($indexContent, $searchTerms),
+            'accessLevel' => $accessLevel,
+            'answerPolicy' => $answerPolicy,
+        ];
+    }
+
+    /**
+     * @param string[] $searchTerms
+     */
+    public function buildExpressOverview(Entry $entry, AssistantSessionRecord $session, array $searchTerms): array
+    {
+        $accessLevel = $this->accessLevelResolver->resolveExpressAccessLevel($entry, $session);
+        $answerPolicy = $this->answerPolicyResolver->resolveExpress($entry, $session, $accessLevel);
+        $indexContent = $this->expressContentExtractor->extractSearchableText($entry);
+
+        return [
+            'id' => CandidateId::formatExpressId(
+                (string) $entry->getEntity()->getHandle(),
+                (int) $entry->getID()
+            ),
+            'title' => $entry->getLabel(),
+            'url' => '',
             'snippet' => $this->snippetExtractor->extract($indexContent, $searchTerms),
             'accessLevel' => $accessLevel,
             'answerPolicy' => $answerPolicy,
@@ -80,6 +104,27 @@ class CandidateBuilder
             $candidate['content'] = $indexContent;
         } else {
             $candidate['content'] = $this->buildSummaryContent($page, $indexContent);
+        }
+
+        return $candidate;
+    }
+
+    /**
+     * @param string[] $searchTerms
+     */
+    public function buildExpressDetail(Entry $entry, AssistantSessionRecord $session, array $searchTerms): array
+    {
+        $candidate = $this->buildExpressOverview($entry, $session, $searchTerms);
+        $answerPolicy = $candidate['answerPolicy'];
+        $indexContent = $this->expressContentExtractor->extractSearchableText($entry);
+
+        if ($answerPolicy === 'full') {
+            $candidate['content'] = $indexContent;
+        } else {
+            $candidate['content'] = $this->snippetExtractor->truncate(
+                $indexContent,
+                $this->config->getSummaryMaxLength()
+            );
         }
 
         return $candidate;
