@@ -19,6 +19,8 @@ class Config extends DashboardPageController
             $this->set('session_ttl', $config->get('atlas.session_ttl', 1800));
             $pageTypes = $config->get('atlas.search_page_types', ['left_sidebar']);
             $this->set('search_page_types', is_array($pageTypes) ? implode(', ', $pageTypes) : $pageTypes);
+            $expressEntities = $config->get('atlas.search_express_entities', []);
+            $this->set('search_express_entities', is_array($expressEntities) ? implode(', ', $expressEntities) : $expressEntities);
             $this->set('search_root_page_id', $config->get('atlas.search_root_page_id', 0));
             $this->set('captcha_required_anonymous', $config->get('atlas.captcha_required_anonymous', true));
             $this->set('rate_limit_session_start', $config->get('atlas.rate_limit_session_start', 30));
@@ -63,6 +65,8 @@ class Config extends DashboardPageController
                 $config->save('atlas.session_ttl', $sessionTtl);
                 $pageTypes = array_values(array_filter(array_map('trim', explode(',', (string) $this->post('search_page_types')))));
                 $config->save('atlas.search_page_types', $pageTypes);
+                $expressEntities = array_values(array_filter(array_map('trim', explode(',', (string) $this->post('search_express_entities')))));
+                $config->save('atlas.search_express_entities', $expressEntities);
                 $config->save('atlas.search_root_page_id', (int) $this->post('search_root_page_id'));
                 $config->save('atlas.captcha_required_anonymous', $this->request->request->has('captcha_required_anonymous'));
                 $config->save('atlas.rate_limit_session_start', $rateLimit);

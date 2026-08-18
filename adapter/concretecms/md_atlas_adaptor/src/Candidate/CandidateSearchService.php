@@ -2,9 +2,12 @@
 
 namespace Macareux\AtlasAdaptor\Candidate;
 
+use Concrete\Core\Entity\Express\Entry;
+use Concrete\Core\Express\EntryList;
 use Concrete\Core\Page\Page;
 use Concrete\Core\Page\PageList;
 use Concrete\Core\Application\Application;
+use Concrete\Core\Support\Facade\Express;
 use Macareux\AtlasAdaptor\API\RequestValidator;
 use Macareux\AtlasAdaptor\Authorization\AccessLevelResolver;
 use Macareux\AtlasAdaptor\Config\AtlasConfig;
@@ -23,6 +26,9 @@ class CandidateSearchService
     /** @var PageSearchApplier */
     protected $searchApplier;
 
+    /** @var ExpressSearchApplier */
+    protected $expressSearchApplier;
+
     /** @var AccessLevelResolver */
     protected $accessLevelResolver;
 
@@ -36,6 +42,7 @@ class CandidateSearchService
         Application $app,
         AtlasConfig $config,
         PageSearchApplier $searchApplier,
+        ExpressSearchApplier $expressSearchApplier,
         AccessLevelResolver $accessLevelResolver,
         CandidateBuilder $candidateBuilder,
         SearchDebugLogger $debugLogger
@@ -43,6 +50,7 @@ class CandidateSearchService
         $this->app = $app;
         $this->config = $config;
         $this->searchApplier = $searchApplier;
+        $this->expressSearchApplier = $expressSearchApplier;
         $this->accessLevelResolver = $accessLevelResolver;
         $this->candidateBuilder = $candidateBuilder;
         $this->debugLogger = $debugLogger;
@@ -82,6 +90,15 @@ class CandidateSearchService
 
             $this->assertWithinTimeout($start, 'overview_prepare');
 
+            $expressCandidates = $this->searchExpressOverviewCandidates(
+                $session,
+                $queryKeywords,
+                $match,
+                $limit,
+                $start
+            );
+            $pageLimit = max(0, $limit - count($expressCandidates));
+
             $list = $this->buildBaseList($session);
             $this->applyKeywordFilter($list, $queryKeywords, $match);
 
@@ -90,35 +107,41 @@ class CandidateSearchService
             $queryRowCount = $this->countIndexedQueryRows($list);
             $queryMatchSample = $this->collectQueryMatchSample($queryKeywords, $match);
             $permissionRejected = $this->collectPermissionRejected($session, $queryMatchSample);
-            $list->setItemsPerPage($limit);
+            $list->setItemsPerPage($pageLimit > 0 ? $pageLimit : 1);
 
-            $candidates = [];
+            $pageCandidates = [];
             $seenPageIds = [];
             $permissionResultCount = 0;
 
-            foreach ($list->getResults() as $page) {
-                $this->assertWithinTimeout($start, 'overview_results');
+            if ($pageLimit > 0) {
+                foreach ($list->getResults() as $page) {
+                    $this->assertWithinTimeout($start, 'overview_results');
 
-                if (!$page instanceof Page || $page->isError()) {
-                    continue;
-                }
+                    if (!$page instanceof Page || $page->isError()) {
+                        continue;
+                    }
 
-                ++$permissionResultCount;
+                    ++$permissionResultCount;
 
-                $pageId = (int) $page->getCollectionID();
-                if (isset($seenPageIds[$pageId])) {
-                    continue;
-                }
+                    $pageId = (int) $page->getCollectionID();
+                    if (isset($seenPageIds[$pageId])) {
+                        continue;
+                    }
 
-                $seenPageIds[$pageId] = true;
-                $candidates[] = $this->candidateBuilder->buildOverview($page, $session, $queryKeywords);
+                    $seenPageIds[$pageId] = true;
+                    $pageCandidates[] = $this->candidateBuilder->buildOverview($page, $session, $queryKeywords);
 
-                if (count($candidates) >= $limit) {
-                    break;
+                    if (count($pageCandidates) >= $pageLimit) {
+                        break;
+                    }
                 }
             }
 
+            $candidates = $this->mergeOverviewCandidates($pageCandidates, $expressCandidates, $limit);
+
             [$totalMatched, $truncated] = $this->resolveOverviewTotals($list, count($candidates), $limit);
+            $totalMatched += $this->countExpressOverviewMatches($queryKeywords, $match);
+            $truncated = $truncated || $totalMatched > count($candidates);
 
             $returnedIds = array_map(
                 static function (array $candidate): string {
@@ -198,28 +221,56 @@ class CandidateSearchService
                 }
 
                 $pageId = CandidateBuilder::parseCandidatePageId($candidateId);
-                if ($pageId === null) {
+                if ($pageId !== null) {
+                    $page = Page::getByID($pageId, 'ACTIVE');
+                    if (!$page instanceof Page || $page->isError()) {
+                        ++$stats['pageNotFound'];
+                        continue;
+                    }
+
+                    if (!$this->isPageInSearchScope($page)) {
+                        ++$stats['outOfScope'];
+                        continue;
+                    }
+
+                    if (!$resolver->isEligibleForSearch($page, $session)) {
+                        ++$stats['notEligible'];
+                        continue;
+                    }
+
+                    $candidates[] = $this->candidateBuilder->buildDetail($page, $session, []);
+                    ++$stats['returned'];
+                    continue;
+                }
+
+                $expressRef = CandidateId::parseExpress($candidateId);
+                if ($expressRef === null) {
                     ++$stats['invalidId'];
                     continue;
                 }
 
-                $page = Page::getByID($pageId, 'ACTIVE');
-                if (!$page instanceof Page || $page->isError()) {
-                    ++$stats['pageNotFound'];
-                    continue;
-                }
-
-                if (!$this->isPageInSearchScope($page)) {
+                if (!in_array($expressRef['handle'], $this->config->getSearchExpressEntities(), true)) {
                     ++$stats['outOfScope'];
                     continue;
                 }
 
-                if (!$resolver->isEligibleForSearch($page, $session)) {
+                $entry = Express::getEntry($expressRef['entryId']);
+                if (!$entry instanceof Entry) {
+                    ++$stats['pageNotFound'];
+                    continue;
+                }
+
+                if ((string) $entry->getEntity()->getHandle() !== $expressRef['handle']) {
+                    ++$stats['invalidId'];
+                    continue;
+                }
+
+                if (!$resolver->isEligibleForExpressSearch($entry, $session)) {
                     ++$stats['notEligible'];
                     continue;
                 }
 
-                $candidates[] = $this->candidateBuilder->buildDetail($page, $session, []);
+                $candidates[] = $this->candidateBuilder->buildExpressDetail($entry, $session, []);
                 ++$stats['returned'];
             }
 
@@ -278,6 +329,161 @@ class CandidateSearchService
         } else {
             $this->searchApplier->filterByKeywords($list, $queryKeywords, $match);
         }
+    }
+
+    /**
+     * @param string[] $queryKeywords
+     */
+    protected function applyExpressKeywordFilter(EntryList $list, array $queryKeywords, string $match): void
+    {
+        if ($match === RequestValidator::MATCH_EXACT) {
+            $this->expressSearchApplier->filterByExactPhrases($list, $queryKeywords);
+        } else {
+            $this->expressSearchApplier->filterByKeywords($list, $queryKeywords, $match);
+        }
+    }
+
+    /**
+     * @param string[] $queryKeywords
+     * @return array<int, array<string, mixed>>
+     */
+    protected function searchExpressOverviewCandidates(
+        AssistantSessionRecord $session,
+        array $queryKeywords,
+        string $match,
+        int $limit,
+        float $start
+    ): array {
+        $entityHandles = $this->config->getSearchExpressEntities();
+        if ($entityHandles === []) {
+            return [];
+        }
+
+        $candidates = [];
+        $seenIds = [];
+
+        foreach ($entityHandles as $entityHandle) {
+            $this->assertWithinTimeout($start, 'overview_express_prepare');
+
+            $entity = Express::getObjectByHandle($entityHandle);
+            if (!is_object($entity) || !$entity->isPublished()) {
+                continue;
+            }
+
+            $list = $this->buildExpressBaseList($entity, $session);
+            $this->applyExpressKeywordFilter($list, $queryKeywords, $match);
+            $list->setItemsPerPage($limit);
+
+            foreach ($list->getResults() as $entry) {
+                $this->assertWithinTimeout($start, 'overview_express_results');
+
+                if (!$entry instanceof Entry) {
+                    continue;
+                }
+
+                $candidateId = CandidateId::formatExpressId($entityHandle, (int) $entry->getID());
+                if (isset($seenIds[$candidateId])) {
+                    continue;
+                }
+
+                $seenIds[$candidateId] = true;
+                $candidates[] = $this->candidateBuilder->buildExpressOverview($entry, $session, $queryKeywords);
+
+                if (count($candidates) >= $limit) {
+                    return $candidates;
+                }
+            }
+        }
+
+        return $candidates;
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $pageCandidates
+     * @param array<int, array<string, mixed>> $expressCandidates
+     * @return array<int, array<string, mixed>>
+     */
+    protected function mergeOverviewCandidates(array $pageCandidates, array $expressCandidates, int $limit): array
+    {
+        if ($expressCandidates === []) {
+            return $pageCandidates;
+        }
+
+        $merged = [];
+        $seen = [];
+
+        foreach (array_merge($expressCandidates, $pageCandidates) as $candidate) {
+            $id = (string) ($candidate['id'] ?? '');
+            if ($id === '' || isset($seen[$id])) {
+                continue;
+            }
+
+            $seen[$id] = true;
+            $merged[] = $candidate;
+
+            if (count($merged) >= $limit) {
+                break;
+            }
+        }
+
+        return $merged;
+    }
+
+    /**
+     * @param string[] $queryKeywords
+     */
+    protected function countExpressOverviewMatches(array $queryKeywords, string $match): int
+    {
+        if ($this->config->getSearchExpressEntities() === []) {
+            return 0;
+        }
+
+        $total = 0;
+
+        foreach ($this->config->getSearchExpressEntities() as $entityHandle) {
+            $entity = Express::getObjectByHandle($entityHandle);
+            if (!is_object($entity) || !$entity->isPublished()) {
+                continue;
+            }
+
+            try {
+                $list = new EntryList($entity);
+                $this->applyExpressKeywordFilter($list, $queryKeywords, $match);
+                $query = $list->deliverQueryObject();
+                $total += (int) $query
+                    ->resetQueryParts(['groupBy', 'orderBy'])
+                    ->select('count(distinct e.exEntryID)')
+                    ->setMaxResults(1)
+                    ->execute()
+                    ->fetchOne();
+            } catch (\Throwable $e) {
+                $this->debugLogger->log(sprintf(
+                    'failed to count express query rows: entity=%s error=%s message=%s',
+                    $entityHandle,
+                    get_class($e),
+                    $e->getMessage()
+                ));
+            }
+        }
+
+        return $total;
+    }
+
+    protected function buildExpressBaseList($entity, AssistantSessionRecord $session): EntryList
+    {
+        $list = new EntryList($entity);
+        $resolver = $this->accessLevelResolver;
+        $list->setPermissionsChecker(
+            function ($entry) use ($session, $resolver) {
+                if (!$entry instanceof Entry) {
+                    return false;
+                }
+
+                return $resolver->isEligibleForExpressSearch($entry, $session);
+            }
+        );
+
+        return $list;
     }
 
     /**
@@ -393,7 +599,7 @@ class CandidateSearchService
         string $match
     ): void {
         $this->debugLogger->log(sprintf(
-            'overview search started: sessionId=%s userId=%s requestSearchTerms=%s normalizedSearchTerms=%s queryKeywords=%s match=%s limit=%d pageTypes=%s rootPageId=%s guestRestrictedSearchGroup=%s',
+            'overview search started: sessionId=%s userId=%s requestSearchTerms=%s normalizedSearchTerms=%s queryKeywords=%s match=%s limit=%d pageTypes=%s expressEntities=%s rootPageId=%s guestRestrictedSearchGroup=%s',
             $session->getSessionId(),
             (string) $session->getUserId(),
             json_encode($requestSearchTerms),
@@ -402,6 +608,7 @@ class CandidateSearchService
             $match,
             $limit,
             json_encode($this->config->getSearchPageTypes()),
+            json_encode($this->config->getSearchExpressEntities()),
             (string) $this->config->getSearchRootPageId(),
             (string) $this->config->getGuestRestrictedSearchGroupHandle()
         ));
@@ -564,6 +771,14 @@ class CandidateSearchService
             return 'Pages passed permissions but were skipped as duplicates or invalid page objects.';
         }
 
+        if ($returned === 0 && $this->config->getSearchExpressEntities() === []) {
+            return 'No candidates returned. Express search is disabled until Search Express Entities handles are configured in Dashboard → System → Atlas.';
+        }
+
+        if ($returned === 0 && $this->config->getSearchExpressEntities() !== []) {
+            return 'No candidates returned. For Express entries, confirm entity handles match Dashboard → System → Data Objects, attributes are searchable and indexed, entries are reindexed (Dashboard → System → Optimization → Reindex Content), and Guest can view the entries.';
+        }
+
         return 'No candidates returned; review queryRowCount, queryMatches, and permissionRejected.';
     }
 
@@ -684,7 +899,7 @@ class CandidateSearchService
                 }
 
                 $matches[] = [
-                    'id' => CandidateBuilder::formatCandidateId($pageId),
+                    'id' => CandidateId::formatPageId($pageId),
                     'title' => (string) ($row['cName'] ?? ''),
                     'path' => (string) ($row['cPath'] ?? ''),
                 ];
