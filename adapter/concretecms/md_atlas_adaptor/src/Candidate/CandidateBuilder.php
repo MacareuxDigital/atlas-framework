@@ -4,6 +4,8 @@ namespace Macareux\AtlasAdaptor\Candidate;
 
 use Concrete\Core\Entity\Express\Entry;
 use Concrete\Core\Page\Page;
+use Concrete\Core\Support\Facade\Database;
+use Concrete\Core\Support\Facade\Url;
 use Macareux\AtlasAdaptor\Authorization\AccessLevelResolver;
 use Macareux\AtlasAdaptor\Authorization\AnswerPolicyResolver;
 use Macareux\AtlasAdaptor\Config\AtlasConfig;
@@ -25,6 +27,9 @@ class CandidateBuilder
 
     /** @var AtlasConfig */
     protected $config;
+
+    /** @var array<string, int> */
+    protected $expressDetailPageIdsByEntityId = [];
 
     public function __construct(
         AccessLevelResolver $accessLevelResolver,
@@ -84,7 +89,7 @@ class CandidateBuilder
                 (int) $entry->getID()
             ),
             'title' => $entry->getLabel(),
-            'url' => '',
+            'url' => $this->resolveExpressEntryUrl($entry),
             'snippet' => $this->snippetExtractor->extract($indexContent, $searchTerms),
             'accessLevel' => $accessLevel,
             'answerPolicy' => $answerPolicy,
@@ -138,5 +143,74 @@ class CandidateBuilder
         }
 
         return $this->snippetExtractor->truncate($indexContent, $this->config->getSummaryMaxLength());
+    }
+
+    protected function resolveExpressEntryUrl(Entry $entry): string
+    {
+        $entity = $entry->getEntity();
+        if ($entity === null) {
+            return '';
+        }
+
+        $pageId = $this->findExpressDetailPageId(
+            (string) $entity->getId(),
+            (string) $entity->getHandle()
+        );
+        if ($pageId <= 0) {
+            return '';
+        }
+
+        $page = Page::getByID($pageId);
+        if (!$page || $page->isError() || $page->isInTrash()) {
+            return '';
+        }
+
+        $publicIdentifier = trim((string) $entry->getPublicIdentifier());
+        if ($publicIdentifier === '') {
+            return (string) $page->getCollectionLink();
+        }
+
+        return (string) Url::to($page, 'view_express_entity', $publicIdentifier);
+    }
+
+    protected function findExpressDetailPageId(string $entityId, string $entityHandle = ''): int
+    {
+        $entityId = trim($entityId);
+        if ($entityId === '') {
+            return 0;
+        }
+
+        if (array_key_exists($entityId, $this->expressDetailPageIdsByEntityId)) {
+            return $this->expressDetailPageIdsByEntityId[$entityId];
+        }
+
+        $connection = Database::connection();
+        $entityHandle = trim($entityHandle);
+
+        $pageId = (int) $connection->fetchOne(
+            'SELECT detailPage
+             FROM btExpressEntryList
+             WHERE detailPage > 0
+               AND (exEntityID = ?' . ($entityHandle !== '' ? ' OR exEntityID = ?' : '') . ')
+             LIMIT 1',
+            $entityHandle !== '' ? [$entityId, $entityHandle] : [$entityId]
+        );
+
+        if ($pageId <= 0) {
+            $pageId = (int) $connection->fetchOne(
+                'SELECT cv.cID
+                 FROM btExpressEntryDetail d
+                 INNER JOIN CollectionVersionBlocks cvb ON cvb.bID = d.bID
+                 INNER JOIN CollectionVersions cv ON cv.cID = cvb.cID AND cv.cvID = cvb.cvID AND cv.cvIsApproved = 1
+                 WHERE d.exEntityID = ?' . ($entityHandle !== '' ? ' OR d.exEntityID = ?' : '') . '
+                 ORDER BY cv.cID ASC
+                 LIMIT 1',
+                $entityHandle !== '' ? [$entityId, $entityHandle] : [$entityId]
+            );
+        }
+
+        $this->expressDetailPageIdsByEntityId[$entityId] = $pageId;
+
+        return $pageId;
     }
 }
